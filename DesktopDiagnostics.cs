@@ -146,18 +146,54 @@ namespace OpenCodexLauncherV2
                 if (Regex.IsMatch(s, "^[\"'](?:model_catalog_json|openai_base_url|model_provider|model)[\"']\\s*=")) { supported = false; continue; }
                 var key = Regex.Match(s, "^(model_catalog_json|openai_base_url|model_provider|model)\\s*=");
                 if (!key.Success) continue;
-                var value = s.Substring(key.Length).Trim(); string parsed = null;
-                if (!value.StartsWith("\"\"\"") && !value.StartsWith("'''"))
-                {
-                    var literal = Regex.Match(value, "^'([^']*)'\\s*(?:#.*)?$");
-                    var basic = Regex.Match(value, "^(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(?:#.*)?$");
-                    if (literal.Success) parsed = literal.Groups[1].Value;
-                    else if (basic.Success) { try { parsed = JsonData.Serializer().Deserialize<string>(basic.Groups[1].Value); } catch { } }
-                }
+                var parsed = ScalarString(s.Substring(key.Length).Trim());
                 if (parsed == null || result.ContainsKey(key.Groups[1].Value)) supported = false;
                 else result[key.Groups[1].Value] = parsed;
             }
             return result;
+        }
+        static string ScalarString(string value)
+        {
+            string parsed = null;
+            if (!value.StartsWith("\"\"\"") && !value.StartsWith("'''"))
+            {
+                var literal = Regex.Match(value, "^'([^']*)'\\s*(?:#.*)?$");
+                var basic = Regex.Match(value, "^(\"(?:[^\"\\\\]|\\\\.)*\")\\s*(?:#.*)?$");
+                if (literal.Success) parsed = literal.Groups[1].Value;
+                else if (basic.Success) { try { parsed = JsonData.Serializer().Deserialize<string>(basic.Groups[1].Value); } catch { } }
+            }
+            return parsed;
+        }
+        internal static string ProxyRoute(string text, Dictionary<string, string> root, out bool supported)
+        {
+            supported = true;
+            string provider, route;
+            if (!root.TryGetValue("model_provider", out provider) || provider != "opencodex")
+                return root.TryGetValue("openai_base_url", out route) ? route : null;
+
+            // OpenCodex 2.100.8 also supports a dedicated provider with its own base_url.
+            route = null;
+            bool inProvider = false, seenProvider = false;
+            foreach (var line in text.Split('\n'))
+            {
+                var s = line.Trim();
+                if (s.StartsWith("#")) continue;
+                if (s.Contains("\"\"\"") || s.Contains("'''")) { supported = false; break; }
+                if (s.StartsWith("["))
+                {
+                    inProvider = Regex.IsMatch(s, @"^\[\s*model_providers\s*\.\s*(?:opencodex|'opencodex'|""opencodex"")\s*\]\s*(?:#.*)?$");
+                    if (inProvider && seenProvider) { supported = false; break; }
+                    seenProvider |= inProvider;
+                    continue;
+                }
+                if (!inProvider) continue;
+                var key = Regex.Match(s, @"^(?:base_url|'base_url'|""base_url"")\s*=");
+                if (!key.Success) continue;
+                if (route != null) { supported = false; break; }
+                route = ScalarString(s.Substring(key.Length).Trim());
+                if (route == null) { supported = false; break; }
+            }
+            return route;
         }
         static string Read(DesktopDiagnosticInputs input, string path, out string state)
         {
@@ -252,9 +288,10 @@ namespace OpenCodexLauncherV2
                 row["nativeCacheModels"] = cache == null ? null : (object)cache.Count(m => m.IsNative);
                 bool supported; var keys = RootKeys(text, out supported);
                 row["rootKeys"] = supported ? "inspected" : "unsupported";
+                var route = supported ? ProxyRoute(text, keys, out supported) : null;
                 if (!supported) { findings.Add("config-syntax-unknown"); continue; }
-                string reference, route;
-                keys.TryGetValue("model_catalog_json", out reference); keys.TryGetValue("openai_base_url", out route);
+                string reference;
+                keys.TryGetValue("model_catalog_json", out reference);
                 if (i == 0) targetRoute = route;
                 row["catalogReferencePresent"] = !String.IsNullOrWhiteSpace(reference);
                 Uri uri; bool loopback = Uri.TryCreate(route, UriKind.Absolute, out uri) && (uri.Scheme == "http" || uri.Scheme == "https") && uri.IsLoopback;
@@ -303,7 +340,7 @@ namespace OpenCodexLauncherV2
             report["healthScope"] = "healthz-only-no-inference-service-identity-unverified";
             for (int i = 0; i < rows.Count; i++)
                 if (rows[i].ContainsKey("route")) rows[i]["routeMatchesHealthyProxy"] = healthyPort.HasValue ? (object)(routePorts.ContainsKey(i) && routePorts[i] == healthyPort.Value) : null;
-            if (healthyPort.HasValue && rows.Count > 0 && rows[0].ContainsKey("route") && (!routePorts.ContainsKey(0) || routePorts[0] != healthyPort.Value)) findings.Add("target-route-differs");
+            if (healthyPort.HasValue && !String.IsNullOrWhiteSpace(targetRoute) && (!routePorts.ContainsKey(0) || routePorts[0] != healthyPort.Value)) findings.Add("target-route-differs");
             if (!healthyPort.HasValue) findings.Add("proxy-unavailable");
             if (input.Transport != null)
             {

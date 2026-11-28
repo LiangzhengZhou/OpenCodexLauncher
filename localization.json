@@ -1476,8 +1476,8 @@
     "zh": "本机候选端口未通过健康检查。代理可能未启动或无法访问；这与模型目录是否写入是不同检查。"
   },
   "diag.target-route-missing": {
-    "en": "The launcher target lacks a root proxy URL. Diagnose again after syncing.",
-    "zh": "启动器目标配置缺少根级代理地址。同步后应再次诊断。"
+    "en": "The target configuration lacks a proxy URL for the selected route. Diagnose again after syncing.",
+    "zh": "目标配置中缺少当前路由的代理地址。同步后应再次诊断。"
   },
   "diag.no-selected-models": {
     "en": "No selectedModels entries were found for enabled providers. Confirm model selections were saved; legacy formats need further inspection.",

@@ -34,6 +34,15 @@ static class DesktopSyncChecks
         File.WriteAllText(paths.Catalog,completeCatalog);
         check(DesktopSync.Verify(paths,DesktopDiagnosticInputs.ReadLocal).Succeeded,"complete developer-machine disk state verifies without Desktop process evidence or explicit association");
         var validConfig=File.ReadAllText(paths.CodexConfig);
+        var tableConfig = validConfig.Replace(route, "model_provider='opencodex'\n")
+            + "[model_providers.opencodex]\nbase_url='http://127.0.0.1:14567/v1'\n";
+        File.WriteAllText(paths.CodexConfig, tableConfig);
+        result = await DesktopSync.RunAsync(paths,t=>Task.FromResult(new CommandResult()),CancellationToken.None);
+        check(result.Succeeded, "active OpenCodex provider table verifies without a root URL");
+        File.WriteAllText(paths.CodexConfig, route + tableConfig.Replace("14567", "14569"));
+        check(DesktopSync.Verify(paths,DesktopDiagnosticInputs.ReadLocal).Code=="route-port-mismatch", "selected provider takes precedence over built-in override");
+        File.WriteAllText(paths.CodexConfig, tableConfig.Replace("[model_providers.opencodex]", "[model_providers.opencodex.env_http_headers]"));
+        check(DesktopSync.Verify(paths,DesktopDiagnosticInputs.ReadLocal).Code=="route-missing", "nested provider settings cannot supply a routing URL");
         File.WriteAllText(paths.CodexConfig,route+"[mcp_servers.fixture.env]\nmodel_catalog_json='"+paths.Catalog+"'");
         check(DesktopSync.Verify(paths,DesktopDiagnosticInputs.ReadLocal).Code=="catalog-reference-missing","nested catalog assignment does not repair root configuration");
         File.WriteAllText(paths.CodexConfig,route+"model_catalog_json='relative.json'");

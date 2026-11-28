@@ -1,4 +1,8 @@
-# OpenCodexLauncher 3.1.17
+# OpenCodexLauncher 3.1.18
+
+- Desktop sync now reads the proxy URL from the selected OpenCodex provider table. A missing route no longer also triggers a port mismatch warning.
+
+## 3.1.17
 
 - Fix Restore native Codex leaving `openai_base_url = "http://127.0.0.1:10102/v1"` in the Codex config.
 - After `ocx restore`, remove `openai_base_url` and `model_catalog_json`, restore `model_provider = 'openai'`, and remove a launcher-owned selected model.

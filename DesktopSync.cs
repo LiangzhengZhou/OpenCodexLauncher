@@ -110,7 +110,9 @@ namespace OpenCodexLauncherV2
                     catch { result.Code = "catalog-invalid"; return result; }
                     if (!expected.IsSubsetOf(actual)) { result.Code = "models-missing"; return result; }
                 }
-                string route; keys.TryGetValue("openai_base_url", out route); Uri uri;
+                var route = DesktopDiagnostics.ProxyRoute(text, keys, out supported);
+                if (!supported) { result.Code = "config-unsupported"; return result; }
+                Uri uri;
                 if (!Uri.TryCreate(route, UriKind.Absolute, out uri) || uri.Scheme != "http" || !uri.IsLoopback)
                 { result.Code = "route-missing"; return result; }
                 var documents = new List<string>();

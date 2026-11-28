@@ -20,7 +20,7 @@ static class DesktopDiagnosticChecks
         var files = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         files[paths.OcxConfig] = "{\"port\":14567,\"providers\":{\"demo-provider\":{\"selectedModels\":[\"fixture\"],\"apiKey\":\"dummy-diagnostic-secret\",\"baseUrl\":\"https://example.invalid\"}}}";
         files[paths.Catalog] = "{\"models\":[{\"slug\":\"demo-provider/fixture\",\"visibility\":\"list\"}]}";
-        files[paths.CodexConfig] = "model_catalog_json = '" + paths.Catalog + "'\nopenai_base_url = 'http://127.0.0.1:14567/v1'\n";
+        files[paths.CodexConfig] = "model_catalog_json = '" + paths.Catalog + "'\nmodel_provider='opencodex'\n[model_providers.opencodex]\nbase_url='http://127.0.0.1:14567/v1'\n";
         files[Path.Combine(other,"config.toml")] = "model='demo-provider/fixture'\n[mcp_servers.fixture.env]\nCODEX_HOME='dummy-private-home'\nmodel_catalog_json='must-not-read'\n";
         var reads = new List<string>(); var probes = new List<int>(); int processReads = 0;
         var input = new DesktopDiagnosticInputs {
@@ -66,7 +66,7 @@ static class DesktopDiagnosticChecks
         check(report.Findings.Contains("target-catalog-unreadable")&&files[paths.Catalog]=="{broken","corrupt catalog stays intact and is reported as unreadable");
         files[paths.CodexConfig] = "# empty root\n[mcp_servers.fixture.env]\nmodel_catalog_json='ignored'\nopenai_base_url='ignored'";
         report = await DesktopDiagnostics.CollectAsync(paths,settings,input,CancellationToken.None);
-        check(report.Findings.Contains("target-catalog-reference-missing")&&report.Findings.Contains("target-route-missing"),"nested MCP settings never substitute for missing root routing keys");
+        check(report.Findings.Contains("target-catalog-reference-missing")&&report.Findings.Contains("target-route-missing")&&!report.Findings.Contains("target-route-differs"),"nested MCP settings do not provide a route and an absent route has no port mismatch");
         bool supported;
         var keys=DesktopDiagnostics.RootKeys("model_catalog_json = \"catalog.json\" # comment\nopenai_base_url='http://127.0.0.1:14567/v1'",out supported);
         check(supported&&keys.Count==2&&keys["model_catalog_json"]=="catalog.json","diagnostic root reader supports basic and literal strings with comments");
