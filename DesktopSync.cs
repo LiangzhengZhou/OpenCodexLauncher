@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -113,8 +114,9 @@ namespace OpenCodexLauncherV2
                 var route = DesktopDiagnostics.ProxyRoute(text, keys, out supported);
                 if (!supported) { result.Code = "config-unsupported"; return result; }
                 Uri uri;
+                if (route == null) { result.Code = "route-missing"; return result; }
                 if (!Uri.TryCreate(route, UriKind.Absolute, out uri) || uri.Scheme != "http" || !uri.IsLoopback)
-                { result.Code = "route-missing"; return result; }
+                { result.Code = "route-unsupported"; return result; }
                 var documents = new List<string>();
                 foreach (var name in new[] { "runtime-port.json", "runtime.json" })
                 { try { documents.Add(read(Path.Combine(Path.GetDirectoryName(paths.OcxConfig), name))); } catch { } }
@@ -128,6 +130,8 @@ namespace OpenCodexLauncherV2
         public static string Classify(string output)
         {
             output = output ?? "";
+            foreach (var marker in new[] { "External provider owns config.toml", "Codex integration is OFF", "This machine is a hub", "Client routing stays on the proxy", "routing NOT injected", "configuration was not written" })
+                if (output.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0) return "routing-not-applied";
             if (output.IndexOf("no Codex catalog source found", StringComparison.OrdinalIgnoreCase) >= 0) return "no-catalog-source";
             if (output.IndexOf("catalog sync skipped:", StringComparison.OrdinalIgnoreCase) >= 0) return "catalog-skipped";
             if (output.IndexOf("sync skipped", StringComparison.OrdinalIgnoreCase) >= 0) return "sync-skipped";
@@ -137,7 +141,7 @@ namespace OpenCodexLauncherV2
         {
             token.ThrowIfCancellationRequested();
             var providerBefore = DesktopDiagnosticInputs.ReadLocal(paths.OcxConfig);
-            Selected(providerBefore); // Fail before invoking a mutating CLI on malformed configuration.
+            var selected = Selected(providerBefore); // Validate before invoking a mutating CLI.
             CommandResult response;
             try { response = await command(token); }
             catch (OperationCanceledException) { throw; }
@@ -148,10 +152,58 @@ namespace OpenCodexLauncherV2
             if (!response.Succeeded) { outcome.Code = "command-failed"; if (outcome.Upstream == "completed") outcome.Upstream = "failed"; }
             else
             {
-                try { if (!Selected(providerBefore).SetEquals(Selected(DesktopDiagnosticInputs.ReadLocal(paths.OcxConfig)))) outcome.Code = "selection-changed"; }
+                try { if (!selected.SetEquals(Selected(DesktopDiagnosticInputs.ReadLocal(paths.OcxConfig)))) outcome.Code = "selection-changed"; }
                 catch { outcome.Code = "provider-invalid"; }
+                if (outcome.Code == "route-missing" && outcome.Upstream == "completed" && selected.Count > 0)
+                    outcome.Code = await RepairMissingRoute(paths, selected, token);
             }
             return outcome;
+        }
+        static async Task<string> RepairMissingRoute(PathSet paths, HashSet<string> selected, CancellationToken token)
+        {
+            try
+            {
+                var config = DesktopDiagnosticInputs.ReadLocal(paths.OcxConfig);
+                var settings = JsonData.Parse(config);
+                var role = JsonData.Text(settings, "runtimeRole");
+                var host = JsonData.Text(settings, "hostname");
+                if ((role != "" && role != "standalone") ||
+                    !new[] { "", "localhost", "127.0.0.1" }.Contains(host, StringComparer.OrdinalIgnoreCase) ||
+                    Object.Equals(JsonData.Value(settings, "codexDesktopAuthless"), true) ||
+                    Object.Equals(JsonData.Value(settings, "codexClientCompaction"), true) ||
+                    Object.Equals(JsonData.Value(JsonData.Object(JsonData.Value(settings, "clientIntegrations")), "codex"), false) ||
+                    Object.Equals(JsonData.Value(JsonData.Object(JsonData.Value(settings, "unauthenticatedLoopbackListener")), "enabled"), true))
+                    return "route-policy-managed";
+                var snapshot = DesktopDiagnosticInputs.ReadLocal(paths.CodexConfig);
+                bool supported;
+                var root = DesktopDiagnostics.RootKeys(snapshot, out supported);
+                string provider;
+                if (!supported || snapshot == null || root.ContainsKey("openai_base_url") ||
+                    (root.TryGetValue("model_provider", out provider) && provider != "openai"))
+                    return "route-config-changed-or-managed";
+                if (!selected.SetEquals(Selected(config))) return "selection-changed";
+
+                var endpoint = await OpenCodexEndpointResolver.ResolveAsync(paths.OcxConfig, token);
+                // A health response alone cannot identify a model gateway. Confirm its advertised
+                // provider-qualified IDs with a credential-free GET before routing Desktop to it.
+                using (var handler = new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false })
+                using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 2 * 1024 * 1024 })
+                using (var response = await client.GetAsync(endpoint.DataUrl + "/models", token))
+                {
+                    if (!response.IsSuccessStatusCode) return "route-models-unverified";
+                    var list = JsonData.Parse(await response.Content.ReadAsStringAsync());
+                    var ids = JsonData.Array(JsonData.Value(list, "data")).Select(x => JsonData.Text(JsonData.Object(x), "id"));
+                    if (!selected.IsSubsetOf(ids)) return "route-models-unverified";
+                }
+                token.ThrowIfCancellationRequested();
+                if (config != DesktopDiagnosticInputs.ReadLocal(paths.OcxConfig)) return "provider-config-changed";
+                ConfigStore.AddMissingDesktopRoute(paths.CodexConfig, snapshot, endpoint.Port);
+                return Verify(paths, DesktopDiagnosticInputs.ReadLocal).Code;
+            }
+            catch (OperationCanceledException) { token.ThrowIfCancellationRequested(); return "route-probe-timeout"; }
+            catch (OpenCodexUnavailableError) { return "route-proxy-unavailable"; }
+            catch (HttpRequestException) { return "route-models-unverified"; }
+            catch { return "route-repair-failed"; }
         }
     }
 }

@@ -1,4 +1,8 @@
-# OpenCodexLauncher 3.1.18
+# OpenCodexLauncher 3.1.19
+
+- When the selected catalog is complete but the built-in proxy route is missing, Desktop sync checks the running loopback gateway for the selected model IDs, backs up config.toml, adds the missing route and verifies it from disk.
+
+## 3.1.18
 
 - Desktop sync now reads the proxy URL from the selected OpenCodex provider table. A missing route no longer also triggers a port mismatch warning.
 

@@ -1547,6 +1547,14 @@
     "zh": "以下是检测到的配置候选，不能证明 Desktop 正在使用哪一个。标准安装通常使用默认用户目录；如果使用过自定义 CODEX_HOME，请选择对应目录。确认后将保留供应商设置、保存关联、备份并更新所选 Codex 配置及模型目录；不会自动重启 Desktop，也不发送模型推理。同步可能访问模型元数据服务。",
     "en": "These are configuration candidates, not proof of the home used by Desktop. Standard installations usually use the default user home; choose your custom CODEX_HOME if applicable. Confirming keeps providers, saves the association, backs up and updates the selected Codex config/catalog. Desktop is not restarted and no inference is sent. Sync may contact model metadata services."
   },
+  "diag.sync-route-preserved": {
+    "en": "The upstream sync reported that routing was not applied, or the target was changed or uses a managed route. Review the selected provider and routing mode before applying models again.",
+    "zh": "上游同步跳过了路由写入，或目标已变化、使用专用路由。请核对当前供应商和路由模式，再应用模型。"
+  },
+  "diag.sync-route-models-unverified": {
+    "en": "The loopback gateway did not confirm all selected model IDs at /v1/models. Check its model list and local access settings before syncing again.",
+    "zh": "本机网关的 /v1/models 未能确认全部所选模型。请核对网关模型列表和本地访问设置，再次同步。"
+  },
   "diag.last-sync-incomplete": {
     "zh": "本次启动器会话的最近同步未完成。报告 lastSyncAttempt 记录当时的失败类别与时间；它不等于本次采集时的文件状态。",
     "en": "The last sync attempt in this launcher session did not complete. lastSyncAttempt records its category and time, separately from the current file inspection."

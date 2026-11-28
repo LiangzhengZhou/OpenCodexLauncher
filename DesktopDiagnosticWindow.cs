@@ -20,6 +20,10 @@ namespace OpenCodexLauncherV2
                 var data = JsonData.Parse(report.Json);
                 data["lastSyncAttempt"] = new { result = lastDesktopSync.Code, upstream = lastDesktopSync.Upstream, capturedAtUtc = lastDesktopSyncUtc };
                 if (!lastDesktopSync.Succeeded) report.Findings = report.Findings.Concat(new[] { "last-sync-incomplete" }).ToArray();
+                if (lastDesktopSync.Upstream == "routing-not-applied" || lastDesktopSync.Code == "route-policy-managed" || lastDesktopSync.Code == "route-config-changed-or-managed")
+                    report.Findings = report.Findings.Concat(new[] { "sync-route-preserved" }).ToArray();
+                if (lastDesktopSync.Code == "route-models-unverified")
+                    report.Findings = report.Findings.Concat(new[] { "sync-route-models-unverified" }).ToArray();
                 if (lastDesktopSync.Upstream == "no-catalog-source") report.Findings = report.Findings.Concat(new[] { "sync-no-catalog-source" }).ToArray();
                 data["findings"] = report.Findings;
                 report.Json = JsonData.Serializer().Serialize(data);

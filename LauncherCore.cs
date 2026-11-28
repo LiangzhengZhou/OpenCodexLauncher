@@ -752,9 +752,12 @@ namespace OpenCodexLauncherV2
                 // the upstream injector can install model_provider = "opencodex".
                 // Preserve an explicitly selected Native provider; a proxy sync must
                 // not turn a Native chat back into an "openai" provider mismatch.
-                var providerLine = Regex.Match(root, @"(?m)^\s*model_provider\s*=\s*([^\r\n]+)");
-                var currentProvider = providerLine.Success ? providerLine.Groups[1].Value.Trim().Trim('\'', '"') : "";
-                if (!currentProvider.StartsWith("launcher_native_", StringComparison.OrdinalIgnoreCase) &&
+                bool supported;
+                var keys = DesktopDiagnostics.RootKeys(before, out supported);
+                if (!supported) return L.M("text.190");
+                string currentProvider;
+                if (!keys.TryGetValue("model_provider", out currentProvider)) return L.M("text.190");
+                if (currentProvider != "opencodex" && !currentProvider.StartsWith("launcher_native_", StringComparison.OrdinalIgnoreCase) &&
                     !String.Equals(currentProvider, "launcher_aggregate", StringComparison.OrdinalIgnoreCase))
                     root = Regex.Replace(root, @"(?m)^\s*model_provider\s*=.*(?:\r?\n|$)", "");
                 var after = root + rest;
@@ -785,6 +788,14 @@ namespace OpenCodexLauncherV2
                 if (String.Equals(before, after, StringComparison.Ordinal)) return L.M("text.190");
                 return WriteChecked(path, before, after, TextFile.Detect(path, before));
             }));
+        }
+        internal static void AddMissingDesktopRoute(string path, string snapshot, int port)
+        {
+            Locked(path, delegate {
+                var newline = snapshot.Contains("\r\n") ? "\r\n" : "\n";
+                var line = "openai_base_url = \"http://127.0.0.1:" + port + "/v1\"";
+                return WriteChecked(path, snapshot, line + newline + snapshot, TextFile.Detect(path, snapshot));
+            });
         }
         public Task<string> SetAutoStartAsync(string path, bool enabled) { return UpdateAsync(path, root => root["codexAutoStart"] = enabled); }
         public string ReserveForceTargetRoute(string path)

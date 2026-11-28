@@ -288,6 +288,9 @@ namespace OpenCodexLauncherV2
                 row["nativeCacheModels"] = cache == null ? null : (object)cache.Count(m => m.IsNative);
                 bool supported; var keys = RootKeys(text, out supported);
                 row["rootKeys"] = supported ? "inspected" : "unsupported";
+                string selectedProvider;
+                if (supported) row["providerMode"] = !keys.TryGetValue("model_provider", out selectedProvider) || selectedProvider == "openai" ? "built-in" :
+                    selectedProvider == "opencodex" ? "opencodex-table" : "other-selected";
                 var route = supported ? ProxyRoute(text, keys, out supported) : null;
                 if (!supported) { findings.Add("config-syntax-unknown"); continue; }
                 string reference;

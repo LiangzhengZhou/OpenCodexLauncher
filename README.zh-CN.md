@@ -1,6 +1,6 @@
-# OpenCodex Launcher 3.1.18
+# OpenCodex Launcher 3.1.19
 
-桌面同步现可识别所选 OpenCodex 供应商表中的代理地址。路由缺失时，诊断只报告地址缺失。
+修复模型目录已同步、内置代理路由仍缺失的问题。启动器会向本机网关核对所选模型 ID，备份目标配置，补写缺失地址，再从磁盘校验结果。
 
 已启用 Native 的用户升级 Launcher 后，首页会自动更新仅构建过期的 Helper。看到重启提示后完整退出并重新打开 Codex Desktop。更新不强制结束会话，也不重写供应商、凭据、模型目录或手动 Runtime 配置。旧 Helper 会保留，供尚未退出的进程和已有凭据命令使用；如果快捷方式宿主缓存旧环境，需要重开该宿主或注销 Windows。
 本正式版新增 Windows 系统托盘常驻。供应商采用概览、连接与 API、模型状态三张卡片；模型管理按供应商显示缓存模型与勾选。密钥默认隐藏，点击显示后可编辑；切换页面或窗口失焦会隐藏。默认模型 ID 已从供应商编辑器移除，旧字段保留。
@@ -142,7 +142,7 @@ SDK 编译（需要 .NET SDK 及 .NET Framework 4.8 引用程序集）：
 
     dotnet build OpenCodexLauncher.csproj -c Release -o ./dist-sdk
 
-也可使用 build-sdk.ps1。两个入口统一生成 OpenCodexLauncher.exe，文件版本 3.1.18.0。
+也可使用 build-sdk.ps1。两个入口统一生成 OpenCodexLauncher.exe，文件版本 3.1.19.0。
 
     ./tests/run-tests.ps1 -OutputDirectory ./test-output
     ./tests/run-ui-tests.ps1 -OutputDirectory ./test-output
